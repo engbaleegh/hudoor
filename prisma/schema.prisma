@@ -1,0 +1,311 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// العميل. كل بيانات العملاء مفصولة بحقل companyId.
+model Company {
+  id         String    @id @default(cuid())
+  name       String
+  timezone   String    @default("Asia/Riyadh")
+  active     Boolean   @default(true)
+  expiresAt  DateTime? @db.Date
+  maxDevices Int       @default(5)
+  createdAt  DateTime  @default(now())
+
+  /// دوام من لم يحدد له دوام في الموظف أو القسم
+  defaultShiftId String? @unique
+  defaultShift   Shift?  @relation("CompanyDefault", fields: [defaultShiftId], references: [id], onDelete: SetNull)
+
+  users        User[]
+  sessions     Session[]
+  agents       Agent[]
+  pairingCodes PairingCode[]
+  devices      Device[]
+  jobs         Job[]
+  departments  Department[]
+  employees    Employee[]
+  punches      Punch[]
+  shifts       Shift[]
+  overrides    ScheduleOverride[]
+  holidays     Holiday[]
+  leaves       Leave[]
+}
+
+enum Role {
+  /// صاحب الخدمة: يدير الشركات
+  OWNER
+  /// مستخدم شركة
+  ADMIN
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         Role      @default(ADMIN)
+  companyId    String?
+  company      Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  punches      Punch[]
+
+  @@index([companyId])
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// الشركة التي يعمل عليها الآن؛ صاحب الخدمة ينتقل بين الشركات
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  expiresAt DateTime
+}
+
+/// محاولات فاشلة (دخول أو رمز ربط) للحد من التخمين
+model FailedAttempt {
+  id  String   @id @default(cuid())
+  key String
+  at  DateTime @default(now())
+
+  @@index([key, at])
+}
+
+/// أداة السحب المثبتة على كمبيوتر العميل
+model Agent {
+  id        String    @id @default(cuid())
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  hostname  String
+  version   String
+  lastSeen  DateTime?
+  createdAt DateTime  @default(now())
+  devices   Device[]
+  jobs      Job[]
+
+  @@index([companyId])
+}
+
+model PairingCode {
+  codeHash  String   @id
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+}
+
+enum Vendor {
+  ZKTECO
+  HIKVISION
+  ANVIZ
+  SUPREMA
+  DAHUA
+}
+
+model Device {
+  id          String  @id @default(cuid())
+  companyId   String
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agentId     String?
+  agent       Agent?  @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  name        String
+  vendor      Vendor
+  ip          String
+  port        Int
+  username    String?
+  /// مشفرة بـ AES-GCM
+  passwordEnc String?
+  serial      String?
+  model       String?
+
+  /// سحب تلقائي كل كم دقيقة؛ 0 يعني عند الطلب فقط
+  autoPullMinutes   Int       @default(60)
+  lastPullAt        DateTime?
+  lastLogAt         DateTime? @db.Timestamp(0)
+  clockDriftSeconds Int?
+  createdAt         DateTime  @default(now())
+  jobs              Job[]
+  punches           Punch[]
+
+  @@unique([companyId, ip, port])
+}
+
+enum JobType {
+  SCAN
+  PULL
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+model Job {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agentId    String
+  agent      Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  deviceId   String?
+  device     Device?   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  type       JobType
+  /// true: اسحب كل السجلات، لا الجديدة فقط
+  full       Boolean   @default(false)
+  status     JobStatus @default(PENDING)
+  error      String?
+  found      Json?
+  newPunches Int       @default(0)
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  @@index([agentId, status])
+  @@index([companyId, createdAt])
+}
+
+model Department {
+  id        String             @id @default(cuid())
+  companyId String
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  shiftId   String?
+  shift     Shift?             @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  employees Employee[]
+  overrides ScheduleOverride[]
+
+  @@unique([companyId, name])
+}
+
+model Employee {
+  id           String             @id @default(cuid())
+  companyId    String
+  company      Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// رقم الموظف في جهاز البصمة
+  pin          String
+  name         String
+  position     String?
+  departmentId String?
+  department   Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  shiftId      String?
+  shift        Shift?             @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  /// فارغ: من أول بصمة له
+  startDate    DateTime?          @db.Date
+  /// آخر يوم عمل؛ فارغ لمن على رأس العمل
+  endDate      DateTime?          @db.Date
+  createdAt    DateTime           @default(now())
+  punches      Punch[]
+  leaves       Leave[]
+  overrides    ScheduleOverride[]
+
+  @@unique([companyId, pin])
+}
+
+enum PunchSource {
+  DEVICE
+  FILE
+  MANUAL
+}
+
+/// at هو وقت ساعة الجهاز كما هو، دون تحويل منطقة زمنية.
+model Punch {
+  id          String      @id @default(cuid())
+  companyId   String
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  at          DateTime    @db.Timestamp(0)
+  source      PunchSource
+  deviceId    String?
+  device      Device?     @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  verify      Int?
+  state       Int?
+  note        String?
+  createdById String?
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
+
+  @@unique([employeeId, at])
+  @@index([companyId, at])
+}
+
+/// الأوقات بالدقائق من منتصف الليل. إذا كانت النهاية قبل البداية فالدوام يمتد لليوم التالي.
+model Shift {
+  id            String             @id @default(cuid())
+  companyId     String
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name          String
+  startMinute   Int
+  endMinute     Int
+  graceLate     Int                @default(10)
+  graceEarly    Int                @default(10)
+  breakMinutes  Int                @default(0)
+  /// يُحسب الإضافي إذا تجاوز هذه الدقائق بعد نهاية الدوام؛ فارغ: لا إضافي
+  overtimeAfter Int?               @default(30)
+  /// أيام الراحة: 0 الأحد … 6 السبت
+  restDays      Int[]
+  companies     Company?           @relation("CompanyDefault")
+  departments   Department[]
+  employees     Employee[]
+  overrides     ScheduleOverride[]
+
+  @@index([companyId])
+}
+
+/// دوام مؤقت، مثل دوام رمضان. الأخص يغلب: الموظف ثم القسم ثم الشركة كلها.
+model ScheduleOverride {
+  id           String      @id @default(cuid())
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  shiftId      String
+  shift        Shift       @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  employeeId   String?
+  employee     Employee?   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  from         DateTime    @db.Date
+  to           DateTime    @db.Date
+  createdAt    DateTime    @default(now())
+
+  @@index([companyId, from])
+}
+
+model Holiday {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  from      DateTime @db.Date
+  to        DateTime @db.Date
+
+  @@index([companyId, from])
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  UNPAID
+  MISSION
+  OTHER
+}
+
+model Leave {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type       LeaveType
+  from       DateTime  @db.Date
+  to         DateTime  @db.Date
+  note       String?
+
+  @@index([companyId, from])
+}
