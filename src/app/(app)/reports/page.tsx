@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Empty, Field, PageTitle, Select } from "@/components/fields";
 import { PrintButton } from "@/components/print";
-import { ReportTable } from "@/components/report-table";
 import { requireCompany } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { REPORTS, type ReportKey, buildReport, maxDays } from "@/lib/reports/build";
-import { rowCount } from "@/lib/reports/model";
+import { REPORT_CSS, toHtml } from "@shared/reports/html";
+import { rowCount } from "@shared/reports/model";
 import { readQuery } from "@/lib/reports/request";
 
 export const metadata = { title: "التقارير" };
@@ -22,7 +22,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     return (
       <>
         <PageTitle title="التقارير" about="اختر تقريرًا، ثم المدة. كل تقرير يُحفظ بصيغة Excel أو Word." />
-        {(["يومية", "شهرية", "ملخصات"] as const).map((group) => (
+        {(["يومية", "شهرية", "تفصيلية"] as const).map((group) => (
           <section key={group} className="card">
             <h2 className="mb-1">{group}</h2>
             <ul className="grid gap-x-8 sm:grid-cols-2">
@@ -44,10 +44,10 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     <>
       <div className="no-print"><Link href="/reports" className="text-brand">كل التقارير</Link></div>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="hidden print:block">{report.company}</p><h1>{report.title}</h1><p className="text-quiet">من <span className="num">{report.from}</span> إلى <span className="num">{report.to}</span></p></div>
+        {empty && <h1>{report.title}</h1>}
         {!empty && (
           <div className="no-print flex gap-2">
-            <a href={link("xlsx")} className="btn">Excel</a><a href={link("docx")} className="btn">Word</a><PrintButton />
+            <a href={link("xlsx")} className="btn">Excel</a><a href={link("docx")} className="btn">Word</a><a href={link("book")} className="btn-plain">ملف الشهر كامل (Excel)</a><PrintButton />
           </div>
         )}
       </div>
@@ -59,7 +59,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         <button className="btn">عرض</button>
       </form>
       {shortened && <p className="no-print text-warn">هذا التقرير أقصى مدة له {maxDays(key)} يومًا، فقُصّرت المدة.</p>}
-      <div className="card">{empty ? <Empty>لا توجد بيانات في هذه المدة.</Empty> : <ReportTable report={report} />}</div>
+      <div className="card">{empty ? <Empty>لا توجد بيانات في هذه المدة.</Empty> : <><style>{REPORT_CSS}</style><div dangerouslySetInnerHTML={{ __html: toHtml(report) }} /></>}</div>
     </>
   );
 }

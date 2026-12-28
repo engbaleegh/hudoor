@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { newToken, sha256 } from "./crypto";
-import { dayOf } from "./dates";
+import { dayOf } from "@shared/attendance/dates";
 import { db } from "./db";
 
 const COOKIE = "hudoor_session";

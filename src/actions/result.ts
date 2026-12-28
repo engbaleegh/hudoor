@@ -37,6 +37,7 @@ export const optionalId = z.preprocess(blank, z.string().max(40).optional());
 export const day = (label: string) => z.iso.date(`اختر ${label}`);
 export const optionalDay = z.preprocess(blank, z.iso.date("تاريخ غير صحيح").optional());
 export const time = (label: string) => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, `اكتب ${label}`);
+export const optionalTime = z.preprocess(blank, z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "وقت غير صحيح").optional());
 export const integer = (label: string, min: number, max: number) =>
   z.coerce.number({ error: `${label}: اكتب رقمًا` }).int(`${label}: اكتب رقمًا صحيحًا`).min(min, `${label}: أقل قيمة ${min}`).max(max, `${label}: أكبر قيمة ${max}`);
 export const password = z.string().min(10, "كلمة السر 10 أحرف على الأقل").max(72, "كلمة السر طويلة");

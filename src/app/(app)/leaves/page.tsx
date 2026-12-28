@@ -2,9 +2,9 @@ import { addHoliday, addLeave, deleteHoliday, deleteLeave } from "@/actions/sche
 import { ActionForm, ConfirmButton } from "@/components/forms";
 import { Empty, Field, Num, PageTitle, Panel, Select } from "@/components/fields";
 import { requireCompany } from "@/lib/auth";
-import { dayOf } from "@/lib/dates";
+import { dayOf } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
-import { LEAVE_LABEL } from "@/lib/labels";
+import { LEAVE_LABEL } from "@shared/attendance/labels";
 
 export const metadata = { title: "الإجازات والعطل" };
 

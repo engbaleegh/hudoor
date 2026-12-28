@@ -3,14 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireCompany } from "@/lib/auth";
-import { parseClock, toDate } from "@/lib/dates";
+import { parseClock, toDate } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
 import { ownedRefs } from "@/lib/owned";
-import { type Result, UserError, day, idOnly, integer, optionalId, optionalText, run, text, time } from "./result";
+import { type Result, UserError, day, idOnly, integer, optionalId, optionalText, optionalTime, run, text, time } from "./result";
 
 const shiftFields = z.object({
   id: optionalId, name: text("اسم الدوام", 60), start: time("بداية الدوام"), end: time("نهاية الدوام"),
   graceLate: integer("سماح التأخير", 0, 240), graceEarly: integer("سماح الخروج", 0, 240), breakMinutes: integer("الاستراحة", 0, 480),
+  split: z.literal("on").optional(), breakStart: optionalTime, breakEnd: optionalTime,
   countOvertime: z.literal("on").optional(), overtimeAfter: integer("بداية الإضافي", 0, 480),
   "restDays[]": z.array(z.coerce.number().int().min(0).max(6)).default([]), isDefault: z.literal("on").optional(),
 });
@@ -19,9 +20,11 @@ export async function saveShift(_: Result, form: FormData): Promise<Result> {
   const { company } = await requireCompany();
   return run(shiftFields, form, async (input) => {
     if (input.start === input.end) throw new UserError("بداية الدوام ونهايته متساويتان");
+    if (input.split && (!input.breakStart || !input.breakEnd)) throw new UserError("اكتب نهاية الفترة الأولى وبداية الثانية");
     const data = {
       name: input.name, startMinute: parseClock(input.start), endMinute: parseClock(input.end), graceLate: input.graceLate,
-      graceEarly: input.graceEarly, breakMinutes: input.breakMinutes, restDays: input["restDays[]"],
+      graceEarly: input.graceEarly, breakMinutes: input.breakMinutes,
+      breakStart: input.split ? parseClock(input.breakStart!) : null, breakEnd: input.split ? parseClock(input.breakEnd!) : null, restDays: input["restDays[]"],
       overtimeAfter: input.countOvertime ? input.overtimeAfter : null,
     };
     let id = input.id;

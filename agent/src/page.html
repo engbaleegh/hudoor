@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أداة الحضور</title>
+<style>
+  :root { --ink:#16302b; --quiet:#586b66; --line:#d5dfdc; --brand:#0f766e; --soft:#e8f3f1; --bad:#b42318; --warn:#92400e; --page:#f5f7f6; }
+  * { box-sizing:border-box } [hidden] { display:none !important }
+  body { margin:0; font:15px/1.65 "Segoe UI",Tahoma,sans-serif; color:var(--ink); background:var(--page) }
+  main { max-width:1240px; margin:0 auto; padding:20px 20px 60px }
+  header { background:#fff; border-bottom:1px solid var(--line) }
+  header > div { max-width:1240px; margin:0 auto; padding:12px 20px 0; display:flex; flex-wrap:wrap; gap:4px 28px; align-items:center }
+  header strong { font-size:19px } header small { color:var(--quiet); margin-inline-start:auto }
+  nav { display:flex; gap:4px; overflow-x:auto; width:100% }
+  nav button { background:none; border:0; border-bottom:3px solid transparent; border-radius:0; color:var(--quiet); padding:9px 14px; white-space:nowrap }
+  nav button[aria-selected=true] { color:var(--brand); border-color:var(--brand) }
+  h2 { font-size:18px; margin:0 0 4px } p { margin:0 0 12px } .quiet { color:var(--quiet) }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px }
+  button,.btn { font:inherit; font-weight:600; border:1px solid var(--brand); background:var(--brand); color:#fff; border-radius:7px; padding:7px 15px; cursor:pointer; text-decoration:none; white-space:nowrap }
+  .plain { background:#fff; color:var(--brand); border-color:var(--line) } .link { background:none; border:0; color:var(--bad); padding:4px 6px }
+  button:disabled,.btn[aria-disabled=true] { opacity:.5; pointer-events:none }
+  input,select { font:inherit; border:1px solid #b8c6c2; border-radius:7px; padding:7px 10px; background:#fff; color:inherit; min-width:0; width:100% }
+  input[type=checkbox] { width:17px; height:17px; accent-color:var(--brand); vertical-align:-3px }
+  button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible { outline:3px solid #7cc4bb; outline-offset:1px }
+  .row { display:flex; gap:12px; align-items:end; flex-wrap:wrap } .row label { flex:0 1 190px; font-size:13px; color:var(--quiet) } .row label.wide { flex-basis:270px }
+  .row label.check { flex:0 0 auto; font-size:15px; color:inherit; padding-bottom:7px }
+  .scroll { overflow-x:auto } .list { width:100%; border-collapse:collapse } .list th,.list td { text-align:start; padding:7px 9px; border-bottom:1px solid var(--line); white-space:nowrap }
+  .list th { font-size:13px; color:var(--quiet); font-weight:600 } .list input:not([type=checkbox]),.list select { min-width:130px }
+  .num { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums }
+  .note { background:var(--soft); border-radius:7px; padding:9px 13px; margin:12px 0 0 } .note.bad { background:#fef1f0; color:var(--bad) } .note.warn { background:#fff3dc; color:var(--warn) }
+  #menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:8px; margin-bottom:16px }
+  #menu button { background:#fff; color:var(--ink); border-color:var(--line); text-align:start; white-space:normal; line-height:1.4 }
+  #menu button[aria-pressed=true] { background:var(--soft); border-color:var(--brand); color:var(--brand) }
+  #about { margin:0 0 12px } #view { min-height:120px } fieldset { border:0; padding:0; margin:12px 0 0 } legend { font-size:13px; color:var(--quiet) }
+  .days { display:flex; flex-wrap:wrap; gap:4px 18px } .shift + .shift { border-top:1px solid var(--line); margin-top:18px; padding-top:18px }
+  __REPORT_CSS__
+  @media print { header,.no-print { display:none !important } main { padding:0; max-width:none } body { background:#fff } .card { border:0; padding:0; margin:0 } }
+</style>
+</head>
+<body>
+<header><div>
+  <strong>أداة الحضور</strong><small id="status"></small>
+  <nav role="tablist" id="tabs">
+    <button role="tab" data-tab="reports">التقارير</button><button role="tab" data-tab="shifts">الدوام</button>
+    <button role="tab" data-tab="people">الموظفون</button><button role="tab" data-tab="leaves">الإجازات والتصحيح</button>
+    <button role="tab" data-tab="device">الجهاز والسحب</button>
+  </nav>
+</div></header>
+<main>
+
+<div id="tab-reports" hidden>
+  <div id="guess" class="note warn no-print" style="margin:0 0 16px" hidden></div>
+  <div id="menu" class="no-print"></div>
+  <div class="card no-print">
+    <p id="about" class="quiet"></p>
+    <div class="row">
+      <label id="f-month">الشهر<select id="month"></select></label>
+      <label id="f-day">اليوم<input type="date" id="day"></label>
+      <button class="plain" id="prev">اليوم السابق</button><button class="plain" id="next">اليوم التالي</button>
+      <label id="f-from">من<input type="date" id="from"></label><label id="f-to">إلى<input type="date" id="to"></label>
+      <label>الموظف<select id="who"></select></label>
+      <a class="btn" id="xlsx">Excel</a><a class="btn" id="docx">Word</a><button class="plain" id="print">طباعة</button>
+      <a class="btn plain" id="book">ملف الشهر كاملًا (Excel)</a>
+    </div>
+  </div>
+  <div class="card"><div id="view" aria-live="polite"></div></div>
+</div>
+
+<div id="tab-shifts" hidden>
+  <div class="card">
+    <h2>الدوام</h2><p class="quiet">عليه يُحسب التأخير والغياب. الدوام الأول هو الأساسي لكل الموظفين، ويمكنك اختيار دوام آخر لموظف من صفحة «الموظفون».</p>
+    <div class="row"><label class="wide">اسم الشركة (يظهر في التقارير)<input id="company" maxlength="120"></label></div>
+    <div id="shift-list" style="margin-top:18px"></div>
+    <div class="row" style="margin-top:18px"><button id="save-shifts">حفظ</button><button class="plain" id="add-shift">إضافة دوام آخر</button></div>
+    <div id="shift-note" class="note" role="status" hidden></div>
+  </div>
+</div>
+
+<div id="tab-people" hidden>
+  <div class="card">
+    <h2>الموظفون</h2><p class="quiet">اكتب الاسم لمن ليس له اسم في الجهاز. هذه الأسماء للتقارير فقط، ولا يتغير شيء في الجهاز.</p>
+    <div class="scroll"><table class="list"><thead><tr><th>الرقم</th><th>الاسم في الجهاز</th><th>الاسم في التقارير</th><th>القسم</th><th>الدوام</th><th>آخر بصمة</th><th>ترك العمل في</th><th>إخفاء</th></tr></thead><tbody id="people"></tbody></table></div>
+    <div class="row" style="margin-top:14px"><button id="save-people">حفظ</button></div>
+    <div id="people-note" class="note" role="status" hidden></div>
+  </div>
+</div>
+
+<div id="tab-leaves" hidden>
+  <div id="leaves-note" class="note" role="status" style="margin:0 0 16px" hidden></div>
+  <div class="card">
+    <h2>إجازات الموظفين</h2><p class="quiet">أيامها لا تُحسب غيابًا.</p>
+    <div class="row"><label>الموظف<select id="l-pin"></select></label><label>النوع<select id="l-type"></select></label><label>من<input type="date" id="l-from"></label><label>إلى<input type="date" id="l-to"></label><button id="l-add">إضافة</button></div>
+    <div class="scroll"><table class="list"><tbody id="l-list"></tbody></table></div>
+  </div>
+  <div class="card">
+    <h2>العطل الرسمية</h2>
+    <div class="row"><label>العطلة<input id="h-name" placeholder="مثل: عيد الفطر"></label><label>من<input type="date" id="h-from"></label><label>إلى<input type="date" id="h-to"></label><button id="h-add">إضافة</button></div>
+    <div class="scroll"><table class="list"><tbody id="h-list"></tbody></table></div>
+  </div>
+  <div class="card">
+    <h2>بصمة نسيها موظف</h2><p class="quiet">تُضاف إلى الحساب، ويبقى سجل الجهاز كما هو.</p>
+    <div class="row"><label>الموظف<select id="c-pin"></select></label><label>التاريخ<input type="date" id="c-day"></label><label>الوقت<input type="time" id="c-time"></label><label>السبب<input id="c-note" placeholder="مثل: كان في مهمة"></label><button id="c-add">إضافة</button></div>
+    <div class="scroll"><table class="list"><tbody id="c-list"></tbody></table></div>
+  </div>
+</div>
+
+<div id="tab-device" hidden>
+  <div class="card">
+    <h2>جهاز البصمة</h2><p class="quiet">تقرأ الأداة من الجهاز فقط، ولا تغيّر فيه شيئًا.</p>
+    <div class="row"><button id="scan">بحث في الشبكة</button><label>أو اكتب عنوان الجهاز<input id="ip" class="num" placeholder="192.168.1.201"></label><button id="probe" class="plain">فحص العنوان</button></div>
+    <div id="scan-note" class="note" role="status" hidden></div>
+    <div class="scroll"><table class="list" id="devices" hidden><thead><tr><th>الشركة</th><th>العنوان</th><th>المنفذ</th><th>الموديل</th><th>الرقم التسلسلي</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card" id="pull-box" hidden>
+    <h2 id="pull-title"></h2><p id="pull-hint" class="quiet"></p>
+    <div class="row"><label id="user-field">اسم المستخدم<input id="user" class="num" value="admin" autocomplete="off"></label><label>كلمة سر الجهاز (إن وُجدت)<input type="password" id="password" autocomplete="off"></label><button id="pull">سحب البيانات</button></div>
+    <div id="pull-note" class="note" role="status" hidden></div>
+  </div>
+  <div class="card">
+    <h2>الربط بالموقع</h2>
+    <div id="unpaired"><p class="quiet">اختياري. التقارير تعمل هنا دون الموقع. إذا كان لديك حساب في الموقع فاكتب الرمز الذي يظهر في صفحة «الأجهزة».</p>
+      <div class="row"><label>عنوان الموقع<input id="server" class="num"></label><label>رمز الربط<input id="code" class="num" autocomplete="off"></label><button id="pair" class="plain">ربط</button></div></div>
+    <div id="paired" hidden><p id="paired-text"></p><div class="row"><button id="sync">تنفيذ طلبات الموقع الآن</button><button class="plain" id="unpair">إلغاء الربط</button></div></div>
+    <div id="cloud-note" class="note" role="status" hidden></div>
+    <p id="auto-field" style="margin:14px 0 0"><label><input type="checkbox" id="auto"> تشغيل الأداة تلقائيًا مع بدء ويندوز</label></p>
+  </div>
+</div>
+</main>
+<script>
+const { LABEL, PULLABLE, MENU, LEAVE, WEEKDAYS } = __DATA__;
+const $ = (id) => document.getElementById(id);
+let D = null, S = null, report = "daily", selected = null, first = true;
+
+async function call(path, body) {
+  const response = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+function note(id, text, kind) { const box = $(id); box.hidden = !text; box.textContent = text || ""; box.classList.toggle("bad", kind === "bad"); }
+async function busy(button, work) { button.disabled = true; try { await work(); } finally { button.disabled = false; } }
+/** ينشئ عنصرًا؛ النصوص تُضاف كنص دائمًا، لأن الأسماء تأتي من الجهاز. */
+function el(tag, props = {}, ...children) { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((c) => c != null)); return node; }
+const ltr = (text) => el("span", { className: "num", textContent: text || "—" });
+const field = (label, input, className = "") => el("label", { className }, label, input);
+const options = (select, list) => select.replaceChildren(...list.map(([value, text]) => el("option", { value, textContent: text })));
+const clock = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const minutes = (text) => { const [h, m] = text.split(":").map(Number); return h * 60 + m; };
+const nameOf = (pin) => { const p = D.people.find((x) => x.pin === pin); return S.people[pin]?.name || p?.name || "موظف رقم " + pin; };
+
+function tab(name) {
+  for (const button of $("tabs").children) { const on = button.dataset.tab === name; button.setAttribute("aria-selected", on); $("tab-" + button.dataset.tab).hidden = !on; }
+  if (name === "reports") show();
+}
+$("tabs").onclick = (e) => { if (e.target.dataset.tab) tab(e.target.dataset.tab); };
+
+async function load() {
+  D = await call("/api/data"); S = D.settings;
+  for (const button of $("tabs").children) button.disabled = !S && button.dataset.tab !== "device";
+  if (!S) return;
+  const keep = $("month").value;
+  options($("month"), [...D.months.map((m) => [m, new Date(m + "-01T00:00:00").toLocaleDateString("ar-EG-u-nu-latn", { month: "long", year: "numeric" })]), ["", "مدة أخرى…"]]);
+  $("month").value = first || !D.months.includes(keep) ? D.months[0] ?? "" : keep;
+  if (!$("day").value) $("day").value = D.lastDay;
+  const people = D.people.filter((p) => !S.people[p.pin]?.hidden).map((p) => [p.pin, nameOf(p.pin) + " (" + p.pin + ")"]);
+  const who = $("who").value; options($("who"), [["", "كل الموظفين"], ...people]); $("who").value = people.some(([pin]) => pin === who) ? who : "";
+  for (const id of ["l-pin", "c-pin"]) options($(id), [["", "اختر"], ...people]);
+  drawShifts(); drawPeople(); drawLeaves(); drawGuess();
+  first = false;
+}
+async function store(noteId, change, message) {
+  const next = structuredClone(S);
+  try { change(next); await call("/api/settings", next); await load(); note(noteId, message ?? "تم الحفظ، وتحدثت التقارير."); return true; } catch (error) { note(noteId, error.message, "bad"); return false; }
+}
+
+/* التقارير */
+const reportSpan = () => {
+  if (report === "daily") return [$("day").value, $("day").value];
+  const month = $("month").value;
+  if (!month) return [$("from").value, $("to").value];
+  const [y, m] = month.split("-").map(Number);
+  return [month + "-01", month + "-" + new Date(y, m, 0).getDate()];
+};
+function drawMenu() {
+  $("menu").replaceChildren(...MENU.map((item) => { const b = el("button", { textContent: item.title }); b.setAttribute("aria-pressed", item.key === report); b.onclick = () => { report = item.key; drawMenu(); show(); }; return b; }));
+}
+function drawGuess() {
+  const box = $("guess"); box.hidden = !S.guessed; if (!S.guessed) return;
+  const s = S.shifts[0]; const times = s.breakStart === null ? [[s.startMinute, s.endMinute]] : [[s.startMinute, s.breakStart], [s.breakEnd, s.endMinute]];
+  const parts = times.flatMap(([a, b], i) => [i ? " و" : "", "من " + clock(a) + " إلى " + clock(b)]);
+  const yes = el("button", { className: "plain", textContent: "صحيح" }), edit = el("button", { className: "plain", textContent: "تعديل" });
+  yes.onclick = () => store("shift-note", (n) => { n.guessed = false; }); edit.onclick = () => tab("shifts");
+  box.replaceChildren("استنتجنا الدوام من بصماتكم: ", ...parts, "، والراحة: " + (s.restDays.map((d) => WEEKDAYS[d]).join(" و") || "لا يوجد") + ". تأكد منه لأن التأخير والغياب يُحسبان عليه. ", yes, " ", edit);
+}
+let turn = 0;
+async function show() {
+  const daily = report === "daily", month = $("month").value;
+  $("about").textContent = MENU.find((m) => m.key === report).about;
+  $("f-month").hidden = daily; for (const id of ["f-day", "prev", "next"]) $(id).hidden = !daily;
+  for (const id of ["f-from", "f-to"]) $(id).hidden = daily || !!month;
+  $("book").hidden = daily;
+  const [from, to] = reportSpan(); const links = ["xlsx", "docx", "book"];
+  const query = new URLSearchParams({ report, from, to, pin: $("who").value });
+  for (const id of links) { $(id).href = "/report/file?" + query + "&format=" + id; $(id).setAttribute("aria-disabled", "true"); }
+  if (!from || !to) { $("view").textContent = "اختر المدة."; return; }
+  const mine = ++turn;
+  try {
+    const answer = await call("/api/report?" + query);
+    if (mine !== turn) return;
+    if (answer.empty) $("view").textContent = report === "followup" ? "لا توجد مخالفات في هذه المدة." : "لا توجد بصمات في هذه المدة.";
+    else { $("view").innerHTML = answer.html; for (const id of links) $(id).setAttribute("aria-disabled", "false"); }
+  } catch (error) { if (mine === turn) $("view").textContent = error.message; }
+}
+for (const id of ["month", "day", "from", "to", "who"]) $(id).onchange = () => { if (id === "month" && !$("month").value && !$("from").value) { $("to").value = D.lastDay; $("from").value = D.lastDay.slice(0, 8) + "01"; } show(); };
+const step = (count) => () => { const d = new Date($("day").value + "T00:00:00Z"); if (Number.isNaN(+d)) return; d.setUTCDate(d.getUTCDate() + count); $("day").value = d.toISOString().slice(0, 10); show(); };
+$("prev").onclick = step(-1); $("next").onclick = step(1); $("print").onclick = () => window.print();
+
+/* الدوام */
+function drawShifts(list = S.shifts) {
+  if (list === S.shifts) $("company").value = S.company;
+  $("shift-list").replaceChildren(...list.map((s, index) => {
+    const box = el("div", { className: "shift" }); box.dataset.id = s.id;
+    const input = (name, type, value, extra = {}) => el("input", { name, type, value, ...extra });
+    const split = el("input", { type: "checkbox", name: "split", checked: s.breakStart !== null });
+    const two = [field("نهاية الفترة الأولى", input("breakStart", "time", clock(s.breakStart ?? 720))), field("بداية الفترة الثانية", input("breakEnd", "time", clock(s.breakEnd ?? 960)))];
+    const pause = field("الاستراحة دون بصمة (دقيقة)", input("breakMinutes", "number", s.breakMinutes, { min: 0 }));
+    const toggle = () => { for (const f of two) f.hidden = !split.checked; pause.hidden = split.checked; }; split.onchange = toggle; toggle();
+    const overtime = el("input", { type: "checkbox", name: "overtime", checked: s.overtimeAfter !== null });
+    const remove = index ? el("button", { className: "link", type: "button", textContent: "حذف هذا الدوام" }) : null;
+    if (remove) remove.onclick = () => box.remove();
+    box.append(
+      el("div", { className: "row" }, field(index ? "الاسم" : "الاسم (الدوام الأساسي)", input("name", "text", s.name)), field("بداية الدوام", input("start", "time", clock(s.startMinute))), ...two, field("نهاية الدوام", input("end", "time", clock(s.endMinute))), field("", el("span", {}, split, " على فترتين"), "check")),
+      el("div", { className: "row", style: "margin-top:12px" }, field("سماح التأخير (دقيقة)", input("graceLate", "number", s.graceLate, { min: 0 })), field("سماح الخروج المبكر (دقيقة)", input("graceEarly", "number", s.graceEarly, { min: 0 })), pause, field("يبدأ الإضافي بعد (دقيقة)", input("overtimeAfter", "number", s.overtimeAfter ?? 30, { min: 0 })), field("", el("span", {}, overtime, " حساب الإضافي"), "check")),
+      el("fieldset", {}, el("legend", { textContent: "أيام الراحة" }), el("div", { className: "days" }, ...WEEKDAYS.map((day, i) => el("label", {}, el("input", { type: "checkbox", name: "rest", value: i, checked: s.restDays.includes(i) }), " " + day)))),
+      remove ?? "",
+    );
+    return box;
+  }));
+}
+function readShifts() {
+  return [...$("shift-list").children].map((box) => {
+    const get = (name) => box.querySelector(`[name=${name}]`), split = get("split").checked;
+    if (["start", "end", ...(split ? ["breakStart", "breakEnd"] : [])].some((name) => !get(name).value)) throw new Error("اكتب أوقات الدوام كاملة");
+    return {
+      id: box.dataset.id, name: get("name").value, startMinute: minutes(get("start").value), endMinute: minutes(get("end").value),
+      breakStart: split ? minutes(get("breakStart").value) : null, breakEnd: split ? minutes(get("breakEnd").value) : null, breakMinutes: Number(get("breakMinutes").value),
+      graceLate: Number(get("graceLate").value), graceEarly: Number(get("graceEarly").value), overtimeAfter: get("overtime").checked ? Number(get("overtimeAfter").value) : null,
+      restDays: [...box.querySelectorAll("[name=rest]:checked")].map((c) => Number(c.value)),
+    };
+  });
+}
+$("save-shifts").onclick = (e) => busy(e.target, () => store("shift-note", (n) => { n.shifts = readShifts(); n.company = $("company").value; n.guessed = false; }));
+$("add-shift").onclick = () => { try { const list = readShifts(); drawShifts([...list, { ...list[0], id: "s" + Date.now(), name: "دوام آخر" }]); } catch (error) { note("shift-note", error.message, "bad"); } };
+
+/* الموظفون */
+function drawPeople() {
+  $("people").replaceChildren(...D.people.map((p) => {
+    const c = S.people[p.pin] ?? {}, row = el("tr"); row.dataset.pin = p.pin;
+    const shift = el("select", { name: "shiftId" }); options(shift, [["", S.shifts[0].name], ...S.shifts.slice(1).map((s) => [s.id, s.name])]); shift.value = c.shiftId ?? "";
+    for (const cell of [ltr(p.pin), p.name || "—", el("input", { name: "name", value: c.name ?? "", placeholder: p.name || "اكتب الاسم" }), el("input", { name: "department", value: c.department ?? "" }), shift, ltr(p.last), el("input", { name: "endDate", type: "date", value: c.endDate ?? "" }), el("input", { name: "hidden", type: "checkbox", checked: !!c.hidden })]) row.append(el("td", {}, cell));
+    return row;
+  }));
+}
+$("save-people").onclick = (e) => busy(e.target, () => store("people-note", (n) => {
+  for (const row of $("people").children) {
+    const get = (name) => row.querySelector(`[name=${name}]`), c = {};
+    for (const name of ["name", "department", "shiftId", "endDate"]) if (get(name).value.trim()) c[name] = get(name).value.trim();
+    if (get("hidden").checked) c.hidden = true;
+    n.people[row.dataset.pin] = c;
+  }
+}));
+
+/* الإجازات والعطل والتصحيح */
+function drawLeaves() {
+  const list = (id, key, cells) => $(id).replaceChildren(...S[key].map((item, index) => { const remove = el("button", { className: "link", textContent: "حذف" }); remove.onclick = () => store("leaves-note", (n) => n[key].splice(index, 1), "تم الحذف."); return el("tr", {}, ...cells(item).map((c) => el("td", {}, c)), el("td", {}, remove)); }));
+  list("l-list", "leaves", (l) => [nameOf(l.pin), LEAVE[l.type], ltr(l.from), ltr(l.to)]);
+  list("h-list", "holidays", (h) => [h.name, ltr(h.from), ltr(h.to)]);
+  list("c-list", "corrections", (c) => [nameOf(c.pin), ltr(c.at.replace("T", " ").slice(0, 16)), c.note]);
+}
+options($("l-type"), Object.entries(LEAVE));
+async function add(button, key, item, clear) { await busy(button, async () => { if (await store("leaves-note", (n) => n[key].push(item()))) for (const id of clear) $(id).value = ""; }); }
+$("l-add").onclick = (e) => add(e.target, "leaves", () => ({ pin: $("l-pin").value, type: $("l-type").value, from: $("l-from").value, to: $("l-to").value }), ["l-pin", "l-from", "l-to"]);
+$("h-add").onclick = (e) => add(e.target, "holidays", () => ({ name: $("h-name").value, from: $("h-from").value, to: $("h-to").value }), ["h-name", "h-from", "h-to"]);
+$("c-add").onclick = (e) => add(e.target, "corrections", () => ({ pin: $("c-pin").value, at: $("c-day").value + "T" + $("c-time").value + ":00", note: $("c-note").value }), ["c-pin", "c-time", "c-note"]);
+
+/* الجهاز */
+function showDevices(devices) {
+  const body = $("devices").tBodies[0]; $("devices").hidden = !devices.length;
+  body.replaceChildren(...devices.map((d) => { const b = el("button", { className: "plain", textContent: "اختيار" }); b.onclick = () => choose(d); return el("tr", {}, ...[LABEL[d.vendor] + (d.confirmed ? "" : " (غير مؤكد)"), ltr(d.ip), ltr(String(d.port)), ltr(d.model), ltr(d.serial), b].map((c) => el("td", {}, c))); }));
+}
+function choose(device) {
+  selected = device; $("pull-box").hidden = false; note("pull-note", "");
+  $("pull-title").textContent = LABEL[device.vendor] + " على " + device.ip; $("user-field").hidden = device.vendor === "ZKTECO";
+  const can = PULLABLE.includes(device.vendor); $("pull").disabled = !can;
+  $("pull-hint").textContent = !can ? "السحب المباشر من هذه الشركة غير متوفر بعد." : device.needsPassword ? "هذا الجهاز يطلب كلمة سر." : "لا يطلب هذا الجهاز كلمة سر.";
+  $("pull-box").scrollIntoView({ behavior: "smooth" });
+}
+async function search(ip) {
+  $("devices").hidden = true; note("scan-note", "جارٍ البحث…");
+  const timer = setInterval(async () => { const s = await call("/api/state"); if (s.scan) note("scan-note", "فُحص " + s.scan.done + " من " + s.scan.total + " عنوانًا"); }, 700);
+  try {
+    const { devices } = await call("/api/scan", ip ? { ip } : {}); showDevices(devices);
+    if (devices.length) note("scan-note", "وُجد " + devices.length + ". اختر جهاز البصمة."); else note("scan-note", "لم نجد أجهزة. تأكد أن جهاز البصمة موصول بنفس الشبكة، أو اكتب عنوانه كما يظهر في إعدادات الشبكة داخله.", "bad");
+  } catch (error) { note("scan-note", error.message, "bad"); } finally { clearInterval(timer); }
+}
+$("scan").onclick = (e) => busy(e.target, () => search()); $("probe").onclick = (e) => busy(e.target, () => search($("ip").value.trim()));
+$("pull").onclick = (e) => busy(e.target, async () => {
+  note("pull-note", "جارٍ الاتصال بالجهاز…");
+  const timer = setInterval(async () => { const s = await call("/api/state"); if (s.message) note("pull-note", s.message); }, 700);
+  try {
+    const r = await call("/api/pull", { vendor: selected.vendor, ip: selected.ip, port: selected.port, username: $("user").value || undefined, password: $("password").value || undefined });
+    clearInterval(timer); note("pull-note", "اكتمل السحب: " + r.userCount + " موظف و" + r.logCount + " بصمة.");
+    $("day").value = ""; await load(); if (S && D.months.length) { tab("reports"); scrollTo(0, 0); }
+  } catch (error) { note("pull-note", error.message, "bad"); } finally { clearInterval(timer); }
+});
+$("pair").onclick = (e) => busy(e.target, async () => { try { note("cloud-note", ""); await call("/api/pair", { server: $("server").value, code: $("code").value }); await refresh(); } catch (error) { note("cloud-note", error.message, "bad"); } });
+$("unpair").onclick = async () => { await call("/api/unpair", {}); refresh(); };
+$("sync").onclick = (e) => busy(e.target, async () => { try { await call("/api/sync", {}); } catch (error) { note("cloud-note", error.message, "bad"); } refresh(); });
+$("auto").onchange = async (e) => { try { await call("/api/autostart", { enabled: e.target.checked }); } catch (error) { note("cloud-note", error.message, "bad"); e.target.checked = !e.target.checked; } };
+let started = false;
+async function refresh() {
+  const s = await call("/api/state");
+  $("unpaired").hidden = !!s.companyName; $("paired").hidden = !s.companyName;
+  $("status").replaceChildren(...(D?.pulledAt ? ["آخر سحب: ", ltr(D.pulledAt.replace("T", " ").slice(0, 16))] : []), s.companyName ? " | مرتبطة بـ " + s.companyName : "");
+  $("paired-text").textContent = s.companyName ? "هذا الكمبيوتر مرتبط بحساب «" + s.companyName + "». " + (s.lastSync ? "آخر اتصال بالموقع: " + new Date(s.lastSync).toLocaleTimeString("ar") : "") : "";
+  if (s.cloudMessage) note("cloud-note", s.cloudMessage, s.cloudFailed ? "bad" : "");
+  $("auto-field").hidden = s.autostart === "unsupported"; $("auto").checked = s.autostart === "on";
+  if (!started) { const q = new URLSearchParams(location.search); $("server").value = q.get("server") || s.defaultServer; $("code").value = q.get("code") || ""; started = true; }
+}
+drawMenu();
+load().then(() => { tab(S && !new URLSearchParams(location.search).has("code") ? "reports" : "device"); refresh(); setInterval(refresh, 4000); });
+</script></body></html>

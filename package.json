@@ -1,6 +1,6 @@
 {
   "name": "hudoor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "engines": {
     "node": ">=22"
@@ -15,7 +15,7 @@
     "test": "vitest run",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "agent:dev": "tsx agent/src/main.ts",
+    "agent:dev": "tsx scripts/build-agent.ts --dev && node .cache/agent.cjs",
     "agent:build": "tsx scripts/build-agent.ts",
     "agent:simulate": "tsx agent/test/simulate.ts"
   },

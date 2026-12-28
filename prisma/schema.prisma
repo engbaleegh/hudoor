@@ -246,6 +246,10 @@ model Shift {
   endMinute     Int
   graceLate     Int                @default(10)
   graceEarly    Int                @default(10)
+  /// دوام من فترتين: الخروج في نهاية الأولى والعودة في بداية الثانية، ببصمة في كل منهما
+  breakStart    Int?
+  breakEnd      Int?
+  /// استراحة دون بصمة، للدوام المتصل
   breakMinutes  Int                @default(0)
   /// يُحسب الإضافي إذا تجاوز هذه الدقائق بعد نهاية الدوام؛ فارغ: لا إضافي
   overtimeAfter Int?               @default(30)

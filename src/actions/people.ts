@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireCompany } from "@/lib/auth";
-import { toDate } from "@/lib/dates";
+import { toDate } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
 import { ownedRefs } from "@/lib/owned";
 import { type Result, idOnly, optionalDay, optionalId, optionalText, run, text } from "./result";

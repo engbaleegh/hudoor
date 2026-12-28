@@ -3,7 +3,7 @@ import { deleteEmployee, moveEmployees, saveEmployee } from "@/actions/people";
 import { ActionForm, ConfirmButton } from "@/components/forms";
 import { Empty, Field, Num, PageTitle, Panel, Select } from "@/components/fields";
 import { requireCompany } from "@/lib/auth";
-import { dayOf } from "@/lib/dates";
+import { dayOf } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
 
 export const metadata = { title: "الموظفون" };

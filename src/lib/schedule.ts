@@ -1,17 +1,8 @@
 import type { Company } from "@/generated/prisma/client";
-import { type DayResult, type ShiftRule, computeDays } from "./attendance";
-import { addDays, dayOf, daysBetween, toDate, wallNow } from "./dates";
+import { dayOf, toDate, wallNow } from "@shared/attendance/dates";
+import { LEAVE_LABEL } from "@shared/attendance/labels";
+import { type Attendance, computeAttendance, punchRange } from "@shared/attendance/people";
 import { db } from "./db";
-import { LEAVE_LABEL } from "./labels";
-
-export interface EmployeeDays {
-  id: string;
-  pin: string;
-  name: string;
-  position: string;
-  department: string;
-  days: DayResult[];
-}
 
 export interface Filter {
   from: string;
@@ -20,12 +11,12 @@ export interface Filter {
   employeeId?: string;
 }
 
+const days = <T extends { from: Date; to: Date }>(item: T) => ({ ...item, from: dayOf(item.from), to: dayOf(item.to) });
+
 /** يحسب حضور الموظفين في المدة من البصمات مباشرة، فأي تعديل في الدوام أو الإجازات يظهر فورًا. */
-export async function loadAttendance(company: Company, filter: Filter): Promise<EmployeeDays[]> {
+export async function loadAttendance(company: Company, filter: Filter): Promise<Attendance> {
   const companyId = company.id;
   const range = { from: { lte: toDate(filter.to) }, to: { gte: toDate(filter.from) } };
-  // يومان قبل المدة وبعدها يكفيان للوردية الليلية
-  const punchRange = { gte: toDate(addDays(filter.from, -1)), lt: toDate(addDays(filter.to, 3)) };
 
   const employees = await db.employee.findMany({
     where: {
@@ -35,55 +26,36 @@ export async function loadAttendance(company: Company, filter: Filter): Promise<
     include: { department: true },
   });
   const employeeId = { in: employees.map((employee) => employee.id) };
-  const [shifts, overrides, holidays, leaves, punches, firstPunches] = await Promise.all([
+  const [shifts, overrides, holidays, leaves, punches, seenPunches, devices] = await Promise.all([
     db.shift.findMany({ where: { companyId } }),
     db.scheduleOverride.findMany({ where: { companyId, ...range }, orderBy: { createdAt: "desc" } }),
     db.holiday.findMany({ where: { companyId, ...range } }),
     db.leave.findMany({ where: { companyId, employeeId, ...range } }),
     db.punch.findMany({
-      where: { companyId, employeeId, at: punchRange }, select: { employeeId: true, at: true }, orderBy: { at: "asc" },
+      where: { companyId, employeeId, at: punchRange(filter) }, select: { employeeId: true, at: true }, orderBy: { at: "asc" },
     }),
-    db.punch.groupBy({ by: ["employeeId"], where: { companyId, employeeId }, _min: { at: true } }),
+    db.punch.groupBy({ by: ["employeeId"], where: { companyId, employeeId, at: { lt: punchRange(filter).lt } }, _min: { at: true }, _max: { at: true } }),
+    db.device.findMany({ where: { companyId }, select: { lastPullAt: true } }),
   ]);
-
-  const rules = new Map<string, ShiftRule>(shifts.map((shift) => [shift.id, shift]));
-  const firstSeen = new Map(firstPunches.map((row) => [row.employeeId, row._min.at!]));
+  const seen = new Map(seenPunches.map((row) => [row.employeeId, row]));
   const punchesOf = Map.groupBy(punches, (punch) => punch.employeeId);
   const leavesOf = Map.groupBy(leaves, (leave) => leave.employeeId);
-  const covers = (item: { from: Date; to: Date }, day: Date) => item.from <= day && item.to >= day;
+  // إذا توقف السحب أيامًا فلا نحسب الجميع غائبين فيها
+  const pulls = devices.flatMap((device) => (device.lastPullAt ? [device.lastPullAt.getTime()] : []));
+  const known = pulls.length ? new Date(Math.max(...pulls)) : new Date();
 
-  const start = toDate(filter.from).getTime();
-  const toMinutes = (date: Date) => Math.floor((date.getTime() - start) / 60_000);
-  const now = toMinutes(wallNow(company.timezone));
-  const dates = daysBetween(filter.from, filter.to);
-
-  return employees
-    .map((employee) => {
-      // يبدأ الحساب من أول بصمة إذا لم يُكتب تاريخ التعيين، فلا يظهر غائبًا قبل أن يعمل
-      const begins = dayOf(employee.startDate ?? firstSeen.get(employee.id) ?? employee.createdAt);
-      const ends = employee.endDate && dayOf(employee.endDate);
-      const usual = employee.shiftId ?? employee.department?.shiftId ?? company.defaultShiftId;
-      const days = dates.map((date) => {
-        const day = toDate(date);
-        const active = overrides.filter((override) => covers(override, day));
-        const special =
-          active.find((override) => override.employeeId === employee.id) ??
-          active.find((override) => override.departmentId !== null && override.departmentId === employee.departmentId) ??
-          active.find((override) => override.employeeId === null && override.departmentId === null);
-        const leave = leavesOf.get(employee.id)?.find((item) => covers(item, day));
-        return {
-          date,
-          shift: rules.get(special?.shiftId ?? usual ?? "") ?? null,
-          holiday: holidays.find((holiday) => covers(holiday, day))?.name,
-          leave: leave && LEAVE_LABEL[leave.type],
-          outside: date < begins || (ends !== null && date > ends),
-        };
-      });
-      return {
-        id: employee.id, pin: employee.pin, name: employee.name, position: employee.position ?? "",
-        department: employee.department?.name ?? "",
-        days: computeDays(days, (punchesOf.get(employee.id) ?? []).map((punch) => toMinutes(punch.at)), now),
-      };
-    })
-    .sort((a, b) => a.pin.localeCompare(b.pin, "en", { numeric: true }));
+  return computeAttendance({
+    from: filter.from, to: filter.to, shifts, now: wallNow(company.timezone, known),
+    overrides: overrides.map(days).map((item) => ({ ...item, employeeId: item.employeeId ?? undefined, departmentId: item.departmentId ?? undefined })),
+    holidays: holidays.map(days),
+    people: employees.map((employee) => ({
+      id: employee.id, pin: employee.pin, name: employee.name, position: employee.position ?? undefined,
+      department: employee.department?.name, departmentId: employee.departmentId ?? undefined,
+      shiftId: employee.shiftId ?? employee.department?.shiftId ?? company.defaultShiftId ?? undefined,
+      startDate: employee.startDate ? dayOf(employee.startDate) : undefined, endDate: employee.endDate ? dayOf(employee.endDate) : undefined,
+      firstPunch: seen.get(employee.id)?._min.at ?? undefined, lastPunch: seen.get(employee.id)?._max.at ?? undefined,
+      leaves: (leavesOf.get(employee.id) ?? []).map((leave) => ({ ...days(leave), label: LEAVE_LABEL[leave.type] })),
+      punches: (punchesOf.get(employee.id) ?? []).map((punch) => punch.at),
+    })),
+  });
 }

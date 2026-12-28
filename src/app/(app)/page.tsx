@@ -1,27 +1,27 @@
 import Link from "next/link";
 import { Empty, Num, PageTitle } from "@/components/fields";
-import type { DayResult, Status } from "@/lib/attendance";
+import type { DayResult, Status } from "@shared/attendance/compute";
 import { requireCompany } from "@/lib/auth";
-import { WEEKDAYS, clock, dayOf, duration, wallNow, weekday } from "@/lib/dates";
+import { WEEKDAYS, clock, dayOf, duration, wallNow, weekday } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/labels";
+import { STATUS_LABEL, STATUS_TONE } from "@shared/attendance/labels";
 import { loadAttendance } from "@/lib/schedule";
 
 const TONE = { good: "text-good", warn: "text-warn", bad: "text-bad", info: "text-info", quiet: "text-quiet" };
 // من يحتاج متابعة يظهر أولًا
-const ORDER: Status[] = ["ABSENT", "LATE", "MISSING", "EARLY", "PENDING", "PRESENT", "LEAVE", "HOLIDAY", "REST", "NONE"];
+const ORDER: Status[] = ["ABSENT", "LATE", "PARTIAL", "MISSING", "EARLY", "PENDING", "PRESENT", "LEAVE", "HOLIDAY", "REST", "NONE"];
 
 export default async function Today() {
   const { company } = await requireCompany();
   const today = dayOf(wallNow(company.timezone));
-  const [people, devices] = await Promise.all([
+  const [attendance, devices] = await Promise.all([
     loadAttendance(company, { from: today, to: today }),
     db.device.findMany({ where: { companyId: company.id }, orderBy: { lastPullAt: "desc" } }),
   ]);
 
-  if (devices.length === 0 && people.length === 0) return <Start />;
+  if (devices.length === 0 && attendance.people.length + attendance.inactive.length === 0) return <Start />;
 
-  const rows = people
+  const rows = attendance.people
     .map((employee) => ({ ...employee, day: employee.days[0] }))
     .filter(({ day }) => day.status !== "NONE")
     .sort((a, b) => ORDER.indexOf(a.day.status) - ORDER.indexOf(b.day.status));
