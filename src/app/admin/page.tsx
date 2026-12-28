@@ -3,7 +3,7 @@ import { changePassword, logout } from "@/actions/auth";
 import { ActionForm } from "@/components/forms";
 import { Check, Empty, Field, Num, PageTitle, Panel } from "@/components/fields";
 import { isExpired, requireOwner } from "@/lib/auth";
-import { dayOf } from "@/lib/dates";
+import { dayOf } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
 
 export const metadata = { title: "الشركات" };

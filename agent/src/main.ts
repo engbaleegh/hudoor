@@ -1,14 +1,19 @@
 import { execFile } from "node:child_process";
 import http from "node:http";
 import { z } from "zod";
-import { type FoundDevice, targetSchema } from "../../shared/protocol";
+import { WEEKDAYS } from "../../shared/attendance/dates";
+import { LEAVE_LABEL } from "../../shared/attendance/labels";
+import { type FoundDevice, PULLABLE, VENDOR_LABEL, targetSchema } from "../../shared/protocol";
+import { REPORT_CSS } from "../../shared/reports/html";
 import { autostartState, setAutostart } from "./autostart";
 import { UnpairedError, pair, poll, runJob } from "./cloud";
 import { defaultServer, loadConfig, normalizeServer, saveConfig } from "./config";
 import { isPrivate, probeAddress, scan } from "./discover";
 import { pull } from "./drivers";
-import { DeviceError, type PullResult } from "./drivers/types";
-import { PAGE } from "./ui";
+import { DeviceError } from "./drivers/types";
+import pageSource from "./page.html";
+import { menu, reportFile, reportHtml } from "./reports";
+import { addPull, overview, saveSettings } from "./store";
 import { LOCAL_PORT, VERSION } from "./version";
 
 const port = Number(process.env.HUDOOR_PORT ?? LOCAL_PORT);
@@ -20,7 +25,6 @@ let message = "";
 let cloudMessage = "";
 let cloudFailed = false;
 let lastSync: number | null = null;
-let lastPull: PullResult | null = null;
 
 /** عملية واحدة على الأجهزة في كل مرة: كثير من الأجهزة لا يقبل اتصالين معًا. */
 let deviceQueue: Promise<unknown> = Promise.resolve();
@@ -85,11 +89,9 @@ function msUntilNext(minutes: number): number {
   return step - (Date.now() % step) + Math.random() * 20_000;
 }
 
-function csv(rows: string[][]): string {
-  // علامة = أو + في أول الخلية قد ينفذها Excel كمعادلة
-  const cell = (text: string) => `"${(/^[=+\-@\t]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
-  return `\ufeff${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
-}
+const PAGE = pageSource
+  .replace("__REPORT_CSS__", () => REPORT_CSS)
+  .replace("__DATA__", () => JSON.stringify({ LABEL: VENDOR_LABEL, PULLABLE, MENU: menu, LEAVE: LEAVE_LABEL, WEEKDAYS }));
 
 type Handler = (body: unknown) => Promise<unknown>;
 
@@ -113,13 +115,9 @@ const actions: Record<string, Handler> = {
     exclusively(async () => {
       const target = targetSchema.parse(body);
       message = "";
-      lastPull = await pull(target, (text) => (message = text));
-      const names = new Map(lastPull.users.map((user) => [user.pin, user.name]));
-      return {
-        userCount: lastPull.users.length,
-        logCount: lastPull.logs.length,
-        recent: lastPull.logs.slice(-50).reverse().map((log) => ({ ...log, name: names.get(log.pin) ?? "" })),
-      };
+      const result = await pull(target, (text) => (message = text));
+      addPull(result);
+      return { userCount: result.users.length, logCount: result.logs.length };
     }).finally(() => (message = "")),
   "/api/pair": async (body) => {
     const { server, code } = z.object({ server: z.string().min(1), code: z.string().min(1) }).parse(body);
@@ -140,18 +138,25 @@ const actions: Record<string, Handler> = {
     await sync();
     return {};
   },
+  "/api/settings": async (body) => {
+    saveSettings(body);
+    return {};
+  },
   "/api/autostart": async (body) => {
     setAutostart(z.object({ enabled: z.boolean() }).parse(body).enabled);
     return {};
   },
 };
 
+/** رسائلنا العربية تُعرض كما هي، ورسائل zod الإنجليزية لا تفيد المستخدم. */
+const readable = (error: z.ZodError) => error.issues.map((issue) => issue.message).find((text) => /[\u0600-\u06ff]/.test(text)) ?? "بيانات غير صحيحة";
+
 async function readBody(request: http.IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
-    if (size > 64 * 1024) throw new Error("طلب كبير");
+    if (size > 4 * 1024 * 1024) throw new Error("طلب كبير");
     chunks.push(chunk as Buffer);
   }
   return size ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
@@ -189,18 +194,18 @@ const server = http.createServer(async (request, response) => {
         scan: scanProgress, message, cloudMessage, cloudFailed, lastSync, autostart: autostartState(),
       });
     }
-    if (url.pathname === "/api/export" && lastPull) {
-      const names = new Map(lastPull.users.map((user) => [user.pin, user.name]));
-      const rows =
-        url.searchParams.get("kind") === "users"
-          ? [["رقم الموظف", "الاسم"], ...lastPull.users.map((user) => [user.pin, user.name])]
-          : [["رقم الموظف", "الاسم", "التاريخ", "الوقت"],
-             ...lastPull.logs.map((log) => [log.pin, names.get(log.pin) ?? "", log.at.slice(0, 10), log.at.slice(11)])];
-      const name = url.searchParams.get("kind") === "users" ? "employees" : "attendance";
-      response.writeHead(200, {
-        "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.csv"`,
-      });
-      return response.end(csv(rows));
+    try {
+      if (url.pathname === "/api/data") return send(200, overview());
+      if (url.pathname === "/api/report") return send(200, reportHtml(url.searchParams));
+      if (url.pathname === "/report/file") {
+        const file = await reportFile(url.searchParams);
+        response.writeHead(200, {
+          "Content-Type": file.type, "Cache-Control": "no-store", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        });
+        return response.end(file.body);
+      }
+    } catch (error) {
+      return send(400, { error: (error as Error).message });
     }
     return send(404, { error: "غير موجود" });
   }
@@ -211,7 +216,7 @@ const server = http.createServer(async (request, response) => {
   try {
     send(200, await action(await readBody(request)));
   } catch (error) {
-    const text = error instanceof z.ZodError ? "بيانات غير صحيحة" : (error as Error).message;
+    const text = error instanceof z.ZodError ? readable(error) : (error as Error).message;
     send(400, { error: text });
   }
 });

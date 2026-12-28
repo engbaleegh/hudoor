@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "@/lib/auth";
-import { toDate } from "@/lib/dates";
+import { toDate } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
 import { type Result, UserError, email, idOnly, integer, optionalDay, password, run, text } from "./result";
 

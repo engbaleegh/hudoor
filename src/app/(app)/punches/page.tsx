@@ -3,9 +3,9 @@ import { ActionForm, ConfirmButton } from "@/components/forms";
 import { Empty, Field, Num, PageTitle, Panel, Select } from "@/components/fields";
 import { ImportFile } from "@/components/import";
 import { requireCompany } from "@/lib/auth";
-import { addDays, dayOf, isDay, toDate, wallNow } from "@/lib/dates";
+import { addDays, dayOf, isDay, toDate, wallNow } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
-import { SOURCE_LABEL } from "@/lib/labels";
+import { SOURCE_LABEL } from "@shared/attendance/labels";
 
 export const metadata = { title: "البصمات" };
 const LIMIT = 500;

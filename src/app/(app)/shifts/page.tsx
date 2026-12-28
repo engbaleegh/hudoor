@@ -4,7 +4,7 @@ import { ActionForm, ConfirmButton } from "@/components/forms";
 import { Check, Empty, Field, Num, PageTitle, Panel, Select } from "@/components/fields";
 import type { Shift } from "@/generated/prisma/client";
 import { requireCompany } from "@/lib/auth";
-import { WEEKDAYS, clock, dayOf } from "@/lib/dates";
+import { WEEKDAYS, clock, dayOf } from "@shared/attendance/dates";
 import { db } from "@/lib/db";
 
 export const metadata = { title: "الدوام والأقسام" };
@@ -29,7 +29,7 @@ export default async function Shifts() {
           <details key={shift.id} className="card">
             <summary>
               <span className="font-semibold">{shift.name}</span>{" "}
-              <Num>{clock(shift.startMinute)}</Num> إلى <Num>{clock(shift.endMinute)}</Num>
+              <Num>{clock(shift.startMinute)}</Num> إلى{shift.breakStart !== null && shift.breakEnd !== null && <> <Num>{clock(shift.breakStart)}</Num>، ثم <Num>{clock(shift.breakEnd)}</Num> إلى</>} <Num>{clock(shift.endMinute)}</Num>
               {shift.endMinute < shift.startMinute && " من اليوم التالي"}
               <span className="text-quiet">، الراحة: {shift.restDays.map((day) => WEEKDAYS[day]).join(" و") || "لا يوجد"}</span>
               {company.defaultShiftId === shift.id && <span className="ms-2 rounded bg-soft px-2 py-0.5 text-sm text-brand">الأساسي</span>}
@@ -106,8 +106,13 @@ function ShiftForm({ shift, isDefault }: { shift?: Shift; isDefault: boolean }) 
         <Field label="نهاية الدوام" name="end" type="time" defaultValue={clock(shift?.endMinute ?? 960)} required hint="إذا كانت قبل البداية فالدوام ينتهي في اليوم التالي." />
         <Field label="سماح التأخير (دقيقة)" name="graceLate" type="number" min={0} defaultValue={shift?.graceLate ?? 10} required />
         <Field label="سماح الخروج المبكر (دقيقة)" name="graceEarly" type="number" min={0} defaultValue={shift?.graceEarly ?? 10} required />
-        <Field label="الاستراحة (دقيقة)" name="breakMinutes" type="number" min={0} defaultValue={shift?.breakMinutes ?? 0} required hint="تُخصم ممن حضر أكثر من نصف الدوام." />
+        <Field label="الاستراحة (دقيقة)" name="breakMinutes" type="number" min={0} defaultValue={shift?.breakMinutes ?? 0} required hint="للدوام المتصل فقط. تُخصم ممن حضر أكثر من نصفه." />
         <Field label="يبدأ الإضافي بعد (دقيقة)" name="overtimeAfter" type="number" min={0} defaultValue={shift?.overtimeAfter ?? 30} required />
+      </div>
+      <div className="grid items-end gap-4 rounded-lg bg-soft p-4 sm:grid-cols-3">
+        <Check label="الدوام على فترتين (صباح ومساء)" name="split" defaultChecked={!!shift && shift.breakStart !== null} />
+        <Field label="نهاية الفترة الأولى" name="breakStart" type="time" defaultValue={clock(shift?.breakStart ?? 720)} />
+        <Field label="بداية الفترة الثانية" name="breakEnd" type="time" defaultValue={clock(shift?.breakEnd ?? 960)} />
       </div>
       <fieldset><legend className="label">أيام الراحة</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2">{WEEKDAYS.map((name, day) => <Check key={name} label={name} name="restDays[]" value={day} defaultChecked={(shift?.restDays ?? [5, 6]).includes(day)} />)}</div>

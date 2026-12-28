@@ -1,4 +1,4 @@
-import type { Status } from "./attendance";
+import type { Status } from "./compute";
 
 export const LEAVE_LABEL = {
   ANNUAL: "سنوية", SICK: "مرضية", UNPAID: "بدون راتب", MISSION: "مهمة عمل", OTHER: "أخرى",
@@ -7,19 +7,19 @@ export const LEAVE_LABEL = {
 export const SOURCE_LABEL = { DEVICE: "جهاز", FILE: "ملف", MANUAL: "إضافة يدوية" } as const;
 
 export const STATUS_LABEL: Record<Status, string> = {
-  PRESENT: "حاضر", LATE: "متأخر", EARLY: "خروج مبكر", ABSENT: "غائب", MISSING: "بصمة ناقصة",
+  PRESENT: "حاضر", LATE: "متأخر", EARLY: "خروج مبكر", PARTIAL: "غياب فترة", ABSENT: "غائب", MISSING: "بصمة ناقصة",
   LEAVE: "إجازة", HOLIDAY: "عطلة", REST: "راحة", PENDING: "لم يحضر بعد", NONE: "—",
 };
 
 export type Tone = "good" | "warn" | "bad" | "info" | "quiet";
 export const STATUS_TONE: Record<Status, Tone | undefined> = {
-  PRESENT: "good", LATE: "warn", EARLY: "warn", ABSENT: "bad", MISSING: "warn",
+  PRESENT: "good", LATE: "warn", EARLY: "warn", PARTIAL: "bad", ABSENT: "bad", MISSING: "warn",
   LEAVE: "info", HOLIDAY: "info", REST: "quiet", PENDING: "quiet", NONE: "quiet",
 };
 
 /** حرف واحد لجدول الشهر */
 export const STATUS_LETTER: Record<Status, string> = {
-  PRESENT: "ح", LATE: "ت", EARLY: "خ", ABSENT: "غ", MISSING: "ن", LEAVE: "ج", HOLIDAY: "ع", REST: "ر", PENDING: "", NONE: "",
+  PRESENT: "ح", LATE: "ت", EARLY: "خ", PARTIAL: "ف", ABSENT: "غ", MISSING: "ن", LEAVE: "ج", HOLIDAY: "ع", REST: "ر", PENDING: "", NONE: "",
 };
 
 /** أرقام طرق التحقق تختلف بين الشركات، فلا نترجم إلا أرقام ZKTeco المعروفة. */

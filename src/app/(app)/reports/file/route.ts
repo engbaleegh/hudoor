@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
 import { requireCompany } from "@/lib/auth";
 import { buildReport } from "@/lib/reports/build";
-import { toDocx } from "@/lib/reports/docx";
+import { loadAttendance } from "@/lib/schedule";
+import { MONTH_BOOK, attendanceReport } from "@shared/reports/catalog";
+import { toDocx } from "@shared/reports/docx";
 import { readQuery } from "@/lib/reports/request";
-import { toXlsx } from "@/lib/reports/xlsx";
+import { toXlsx } from "@shared/reports/xlsx";
 
 export const maxDuration = 60;
 
@@ -13,10 +15,12 @@ export async function GET(request: NextRequest) {
   const { key, filter } = readQuery({
     report: params.get("report"), from: params.get("from"), to: params.get("to"), department: params.get("department"), employee: params.get("employee"),
   }, company);
-  const report = await buildReport(key, company, filter);
   const word = params.get("format") === "docx";
-  const file = word ? await toDocx(report) : await toXlsx(report);
-  const name = encodeURIComponent(`${report.title} ${filter.from} ${filter.to}.${word ? "docx" : "xlsx"}`);
+  const book = params.get("format") === "book";
+  const data = book && (await loadAttendance(company, filter));
+  const reports = data ? MONTH_BOOK.map((item) => attendanceReport(item, company.name, data)) : [await buildReport(key, company, filter)];
+  const file = word ? await toDocx(reports[0]) : await toXlsx(reports);
+  const name = encodeURIComponent(`${book ? "ملف الحضور" : reports[0].title} ${filter.from} ${filter.to}.${word ? "docx" : "xlsx"}`);
   return new Response(new Uint8Array(file), {
     headers: {
       "Content-Type": word

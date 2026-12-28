@@ -35,8 +35,14 @@ async function windowsNode(): Promise<Uint8Array> {
 
 const bundle = await build({
   entryPoints: [path.join(root, "agent/src/main.ts")],
-  bundle: true, platform: "node", target: "node22", format: "cjs", write: false, minify: true, charset: "utf8",
+  bundle: true, platform: "node", target: "node22", format: "cjs", write: false, minify: true, charset: "utf8", loader: { ".html": "text" },
 });
+
+if (process.argv.includes("--dev")) {
+  fs.mkdirSync(cache, { recursive: true });
+  fs.writeFileSync(path.join(cache, "agent.cjs"), bundle.outputFiles[0].contents);
+  process.exit(0);
+}
 
 const domain = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 const server = process.env.APP_URL ?? (domain ? `https://${domain}` : "");
@@ -45,7 +51,10 @@ const readme = [
   "",
   "1. فك ضغط الملف في أي مجلد.",
   "2. افتح Hudoor.cmd. ستظهر صفحة الأداة في المتصفح.",
-  "3. اضغط «بحث في الشبكة» واختر جهاز البصمة.",
+  "3. اضغط «بحث في الشبكة»، واختر جهاز البصمة، ثم «سحب البيانات».",
+  "4. ستظهر التقارير. تأكد من أوقات الدوام في صفحة «الدوام».",
+  "",
+  "للتحديث من نسخة سابقة: أغلق نافذة Hudoor السوداء أولًا، ثم افتح النسخة الجديدة.",
   "",
   "يجب أن يكون الكمبيوتر على نفس شبكة جهاز البصمة.",
   "إذا سألك جدار حماية ويندوز فاختر السماح على الشبكات الخاصة.",
